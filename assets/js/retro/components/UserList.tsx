@@ -32,11 +32,16 @@ export function UserList() {
 
   return (
     <section aria-labelledby={headingId}>
-      <div className="mb-2 flex items-center gap-2">
+      {/* `relative`: the reaction picker drops below this header. React lives here, not beside your
+          name, so it doesn't read as a "set status" button. */}
+      <div className="relative mb-2 flex items-center gap-2">
         <h2 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
           Contributors <span className="badge badge-sm badge-ghost">{contributors.length}</span>
         </h2>
-        {stage === "voting" && <VotingStatus />}
+        <div className="ml-auto flex items-center gap-2">
+          {stage === "voting" && <VotingStatus />}
+          <AddReaction />
+        </div>
       </div>
       <ul aria-labelledby={headingId} className="space-y-1">
         {contributors.map(({ user, online }) => (
@@ -75,8 +80,7 @@ function UserRow({ user, online, onHandOff }: { user: User; online: boolean; onH
   const me = user.id === currentUserId
 
   return (
-    // `relative`: the reaction picker drops below the row.
-    <li className="group relative flex items-center gap-2 rounded-box px-1 py-1.5 hover:bg-base-200">
+    <li className="group flex items-center gap-2 rounded-box px-1 py-1.5 hover:bg-base-200">
       <div className={`relative ${online ? "" : "opacity-50 grayscale"}`}>
         <Avatar user={user} />
         {online && (
@@ -106,7 +110,6 @@ function UserRow({ user, online, onHandOff }: { user: User; online: boolean; onH
               {reaction.emoji}
             </span>
           )}
-          {me && <AddReaction />}
         </div>
         <p className="flex items-center gap-1 text-xs text-base-content/60">
           {facilitator && <span className="badge badge-xs badge-primary">Facilitator</span>}
@@ -160,7 +163,7 @@ export function AvatarStack({ users, max = 4 }: { users: User[]; max?: number })
 function VotingStatus() {
   const remaining = useAppSelector(selectVotersRemaining)
   return (
-    <span role="status" aria-live="polite" className="ml-auto text-xs font-medium whitespace-nowrap">
+    <span role="status" aria-live="polite" className="text-xs font-medium whitespace-nowrap">
       {remaining === 0 ? (
         <span className="flex items-center gap-1 text-success">
           <span className="hero-check-circle-micro size-4" aria-hidden="true" />

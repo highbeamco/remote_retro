@@ -4,8 +4,8 @@ import { sendReaction } from "../store/thunks"
 import { EmojiPicker } from "./EmojiPicker"
 
 /**
- * The current user's "add reaction" button. The picker drops below the enclosing positioned
- * element (the participant row) at its full width, so it fits the narrow sidebar.
+ * The current user's "React" button. The picker drops below the enclosing positioned
+ * element (the contributors header) at its full width, so it fits the narrow sidebar.
  */
 export function AddReaction() {
   const dispatch = useAppDispatch()
@@ -41,15 +41,15 @@ export function AddReaction() {
       <button
         ref={buttonRef}
         type="button"
-        className="btn btn-ghost btn-xs btn-circle -my-1 text-base-content/60 opacity-60 group-hover:opacity-100 hover:text-base-content focus-visible:opacity-100 aria-expanded:opacity-100"
+        className="btn btn-ghost btn-xs -my-1 gap-1 font-medium text-base-content/70 hover:text-base-content aria-expanded:bg-base-200"
         onClick={() => setOpen((o) => !o)}
-        aria-label="Add a reaction"
-        title="React"
+        title="Send everyone a quick emoji reaction"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? pickerId : undefined}
       >
         <span className="hero-face-smile size-4" aria-hidden="true" />
+        React
       </button>
       {open && (
         <EmojiPicker
