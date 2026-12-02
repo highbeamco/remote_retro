@@ -107,13 +107,14 @@ defmodule RemoteRetroWeb.RetroChannel do
     end
   end
 
-  # Multi-card drag preview: one auth query, then the usual per-card `idea:dragged`.
+  # Multi-card drag preview: one auth query and one broadcast for the whole batch.
   def handle_in("ideas:drag", %{"moves" => moves}, socket) do
     with {:ok, moves} <- Reply.moves(moves),
          :ok <- Ideas.authorize_drags(retro(socket), Enum.map(moves, &elem(&1, 0))) do
-      for {id, x, y} <- moves do
-        broadcast_from!(socket, "idea:dragged", %{id: id, x: x, y: y, user_id: user_id(socket)})
-      end
+      broadcast_from!(socket, "ideas:dragged", %{
+        moves: Enum.map(moves, fn {id, x, y} -> %{id: id, x: x, y: y} end),
+        user_id: user_id(socket)
+      })
 
       Reply.ok(socket, %{})
     else

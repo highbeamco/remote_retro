@@ -138,6 +138,17 @@ describe("Board drag", () => {
     expect(el.style.transform).toContain("translate(0px, 0px)")
   })
 
+  it("animates every card in a batched ideas:dragged, ignoring its own echoes", () => {
+    const { handlers } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 300, 0, 2)] })
+    const onDragged = handlers.get("ideas:dragged")!
+    act(() => onDragged({ moves: [{ id: 1, x: 0, y: 40 }, { id: 2, x: 300, y: 40 }], user_id: 1 }))
+    expect(card("idea 1")).not.toHaveAttribute("data-locked")
+
+    act(() => onDragged({ moves: [{ id: 1, x: 0, y: 40 }, { id: 2, x: 300, y: 40 }], user_id: 2 }))
+    expect(card("idea 1")).toHaveAttribute("data-locked", "true")
+    expect(card("idea 2").style.transform).toContain("translate(300px, 40px)")
+  })
+
   it("ignores its own idea:dragged echoes", () => {
     const { handlers } = setup({ ideas: [idea(1, 0, 0, 1)] })
     act(() => handlers.get("idea:dragged")!({ id: 1, x: 300, y: 40, user_id: 1 }))
@@ -153,6 +164,7 @@ describe("Board drag", () => {
       </Provider>,
     )
     expect(channel.on.mock.calls.filter(([e]) => e === "idea:dragged")).toHaveLength(1)
+    expect(channel.on.mock.calls.filter(([e]) => e === "ideas:dragged")).toHaveLength(1)
   })
 
   it("renders nothing for unplaced ideas and action items, but lists unplaced", () => {

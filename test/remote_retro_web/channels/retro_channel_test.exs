@@ -260,7 +260,7 @@ defmodule RemoteRetroWeb.RetroChannelTest do
       assert Repo.reload!(a).x == 0.0
     end
 
-    test "ideas:drag relays each card to the others", %{facilitator: f, guest: g} do
+    test "ideas:drag relays the batch to the others in one broadcast", %{facilitator: f, guest: g} do
       retro = retro_fixture(f, %{stage: "grouping"})
       a = idea_fixture(retro, f, %{x: 0.0, y: 0.0})
       b = idea_fixture(retro, f, %{x: 300.0, y: 0.0})
@@ -268,9 +268,10 @@ defmodule RemoteRetroWeb.RetroChannelTest do
 
       moves = [%{"id" => a.id, "x" => 10, "y" => 20}, %{"id" => b.id, "x" => 310, "y" => 20}]
       assert_reply push(socket, "ideas:drag", %{"moves" => moves}), :ok, _
-      assert_broadcast "idea:dragged", %{id: id1, x: 10, y: 20, user_id: uid}
-      assert_broadcast "idea:dragged", %{id: id2, x: 310}
-      assert {id1, id2, uid} == {a.id, b.id, g.id}
+      assert_broadcast "ideas:dragged", %{moves: relayed, user_id: uid}
+      assert relayed == [%{id: a.id, x: 10, y: 20}, %{id: b.id, x: 310, y: 20}]
+      assert uid == g.id
+      refute_broadcast "idea:dragged", _
     end
 
     test "group:update sets a user label", %{facilitator: f, guest: g} do

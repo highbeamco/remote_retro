@@ -90,7 +90,7 @@ export const updateGroupLabel = createBoardAsyncThunk(
   },
 )
 
-// One RemoteDragStore (and one `idea:dragged` registration) per channel
+// One RemoteDragStore (and one set of drag registrations) per channel
 // instance: RetroChannel.on has no unsubscribe, so never register twice.
 const storesByChannel = new WeakMap<object, RemoteDragStore>()
 
@@ -105,6 +105,10 @@ export const subscribeRemoteDrags = (): BoardThunk<RemoteDragStore> => (_dispatc
     channel.on("idea:dragged", ({ id, x, y, user_id }) => {
       if (user_id === getState().ui.currentUserId) return
       created.set(id, { x, y, userId: user_id })
+    })
+    channel.on("ideas:dragged", ({ moves, user_id }) => {
+      if (user_id === getState().ui.currentUserId) return
+      for (const { id, x, y } of moves) created.set(id, { x, y, userId: user_id })
     })
   }
   return store

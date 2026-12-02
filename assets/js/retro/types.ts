@@ -129,6 +129,7 @@ export interface BroadcastEvents {
   "idea:upserted": { idea: Idea }
   "idea:deleted": { id: number }
   "idea:dragged": { id: number; x: number; y: number; user_id: number }
+  "ideas:dragged": { moves: { id: number; x: number; y: number }[]; user_id: number }
   "groups:synced": { groups: Group[]; ideas: IdeaPosition[] }
   "group:updated": { group: Group }
   "vote:created": { vote: Vote }
