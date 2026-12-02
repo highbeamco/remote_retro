@@ -9,7 +9,7 @@ import { StickyCard, type Selection } from "./StickyCard"
 import { ZoomControls } from "./ZoomControls"
 import { moveIdea, moveIdeas, subscribeRemoteDrags } from "./thunks"
 import { selectAiBusy, selectBoardLayout, selectPlacedIdeas, selectUnplacedIdeas, selectUsers } from "./selectors"
-import { useViewport } from "./useViewport"
+import { isEditable, useViewport } from "./useViewport"
 
 export interface BoardProps {
   mode: "grouping" | "labeling"
@@ -69,6 +69,7 @@ export function Board({ mode }: BoardProps) {
   const selectedCount = selectedIdeas.length
   const alreadyOneGroup =
     selectedIdeas[0]?.group_id != null && selectedIdeas.every((i) => i.group_id === selectedIdeas[0].group_id)
+  const canGroup = !aiBusy && selectedCount >= 2 && !alreadyOneGroup
 
   // Pull the selection into one stack (one ideas:move), then clear it.
   const groupSelected = () => {
@@ -153,6 +154,12 @@ export function Board({ mode }: BoardProps) {
     if (e.key === "Escape" && selected.size > 0) {
       e.preventDefault()
       selection.clear()
+      return
+    }
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !isEditable(e.target)
+    if (plain && e.key.toLowerCase() === "g" && canGroup) {
+      e.preventDefault()
+      groupSelected()
       return
     }
     onKeyDown(e, fitAll)
@@ -262,11 +269,15 @@ export function Board({ mode }: BoardProps) {
               type="button"
               className="btn btn-primary btn-xs rounded-full"
               onClick={groupSelected}
-              disabled={aiBusy || selectedCount < 2 || alreadyOneGroup}
-              title={alreadyOneGroup ? "Already one group" : "Stack the selected ideas into one group"}
+              disabled={!canGroup}
+              title={alreadyOneGroup ? "Already one group" : "Stack the selected ideas into one group (G)"}
+              aria-keyshortcuts="G"
             >
               <span className="hero-rectangle-stack-micro size-3.5" aria-hidden="true" />
               Group
+              <kbd className="kbd kbd-xs" aria-hidden="true">
+                G
+              </kbd>
             </button>
             <button type="button" className="btn btn-ghost btn-xs rounded-full" onClick={selection.clear}>
               Clear <kbd className="kbd kbd-xs">Esc</kbd>

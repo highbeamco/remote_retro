@@ -399,6 +399,23 @@ describe("Board multi-select", () => {
     expect(card("idea 1")).not.toHaveAttribute("data-selected")
   })
 
+  it("pressing G groups the selection, but not while typing", async () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    const input = document.createElement("input")
+    screen.getByTestId("board").appendChild(input)
+    fireEvent.keyDown(input, { key: "g" })
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+
+    fireEvent.keyDown(screen.getByTestId("board"), { key: "g" })
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+    expect(pushes("idea:move")).toEqual([{ id: 2, x: 0, y: cardHeight("idea 1") - 12 }])
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+  })
+
   it("Group is disabled when the selection is already one group", () => {
     setup({ ideas: [idea(1, 0, 0, 1), idea(2, 0, 100, 1)], groups: [group(1)] })
     shiftClick(card("idea 1"))
