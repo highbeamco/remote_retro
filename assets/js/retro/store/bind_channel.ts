@@ -25,8 +25,8 @@ const TYPING_TIMEOUT_MS = 3000
 export const REACTION_MS = 15_000
 
 /**
- * Maps every server broadcast onto a store action. `idea:dragged` is not handled
- * here: the board subscribes to it directly so remote drags don't churn the store.
+ * Maps every server broadcast onto a store action. `idea:dragged` and `ideas:dragged` are
+ * not handled here: the board subscribes to them directly so remote drags don't churn the store.
  */
 export function bindChannel(channel: RetroChannel, dispatch: AppDispatch): void {
   channel.on("snapshot", (snapshot) => dispatch(snapshotReceived(snapshot)))

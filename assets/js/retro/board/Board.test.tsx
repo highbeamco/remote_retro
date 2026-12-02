@@ -138,6 +138,17 @@ describe("Board drag", () => {
     expect(el.style.transform).toContain("translate(0px, 0px)")
   })
 
+  it("animates every card in a batched ideas:dragged, ignoring its own echoes", () => {
+    const { handlers } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 300, 0, 2)] })
+    const onDragged = handlers.get("ideas:dragged")!
+    act(() => onDragged({ moves: [{ id: 1, x: 0, y: 40 }, { id: 2, x: 300, y: 40 }], user_id: 1 }))
+    expect(card("idea 1")).not.toHaveAttribute("data-locked")
+
+    act(() => onDragged({ moves: [{ id: 1, x: 0, y: 40 }, { id: 2, x: 300, y: 40 }], user_id: 2 }))
+    expect(card("idea 1")).toHaveAttribute("data-locked", "true")
+    expect(card("idea 2").style.transform).toContain("translate(300px, 40px)")
+  })
+
   it("ignores its own idea:dragged echoes", () => {
     const { handlers } = setup({ ideas: [idea(1, 0, 0, 1)] })
     act(() => handlers.get("idea:dragged")!({ id: 1, x: 300, y: 40, user_id: 1 }))
@@ -153,6 +164,7 @@ describe("Board drag", () => {
       </Provider>,
     )
     expect(channel.on.mock.calls.filter(([e]) => e === "idea:dragged")).toHaveLength(1)
+    expect(channel.on.mock.calls.filter(([e]) => e === "ideas:dragged")).toHaveLength(1)
   })
 
   it("renders nothing for unplaced ideas and action items, but lists unplaced", () => {
@@ -337,5 +349,119 @@ describe("Board labeling mode", () => {
       </Provider>,
     )
     expect(screen.getByRole("status")).toHaveTextContent("1 group unlabeled")
+  })
+})
+
+describe("Board multi-select", () => {
+  const drag = (el: HTMLElement, dx: number, dy: number) => {
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 0, clientY: 0, pointerType: "mouse" })
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: dx, clientY: dy, pointerType: "mouse" })
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: dx, clientY: dy, pointerType: "mouse" })
+  }
+  const shiftClick = (el: HTMLElement) =>
+    fireEvent.pointerDown(el, { pointerId: 2, button: 0, shiftKey: true, clientX: 0, clientY: 0, pointerType: "mouse" })
+
+  it("moves every selected card together in one ideas:move", async () => {
+    const { pushes, store } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2), idea(3, 1000, 0, 3)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+    expect(screen.getByText("2 selected")).toBeInTheDocument()
+
+    drag(card("idea 2"), 40, 30)
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+
+    expect(pushes("ideas:move")).toEqual([
+      {
+        moves: [
+          { id: 2, x: 540, y: 30 },
+          { id: 1, x: 40, y: 30 },
+        ],
+      },
+    ])
+    expect(pushes("idea:move")).toEqual([])
+    expect(pushes("ideas:drag")[0]).toEqual({ moves: [expect.objectContaining({ id: 2 }), expect.objectContaining({ id: 1 })] })
+    expect(store.getState().ideas.entities[3]).toMatchObject({ x: 1000, y: 0 })
+  })
+
+  it("shift-click toggles; dragging an unselected card clears the selection", () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 1"))
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+
+    shiftClick(card("idea 1"))
+    drag(card("idea 2"), 10, 0)
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+    expect(pushes("idea:move")).toEqual([{ id: 2, x: 510, y: 0 }])
+  })
+
+  it("Group tucks the other selected card under the top-left one and clears the selection", async () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2), idea(3, 1000, 0, 3)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 3"))
+    fireEvent.click(screen.getByRole("button", { name: "Group" }))
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+    expect(pushes("ideas:move")).toEqual([])
+    expect(pushes("idea:move")).toEqual([{ id: 3, x: 0, y: cardHeight("idea 1") - 12 }])
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+  })
+
+  it("pressing G groups the selection, but not while typing", async () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    const input = document.createElement("input")
+    screen.getByTestId("board").appendChild(input)
+    fireEvent.keyDown(input, { key: "g" })
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+
+    fireEvent.keyDown(screen.getByTestId("board"), { key: "g" })
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+    expect(pushes("idea:move")).toEqual([{ id: 2, x: 0, y: cardHeight("idea 1") - 12 }])
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+  })
+
+  it("Group is disabled when the selection is already one group", () => {
+    setup({ ideas: [idea(1, 0, 0, 1), idea(2, 0, 100, 1)], groups: [group(1)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    expect(screen.getByRole("button", { name: "Group" })).toBeDisabled()
+  })
+
+  it("shift-dragging the background selects the cards in the box; Esc clears", () => {
+    setup({ ideas: [idea(1, 0, 0, 1), idea(2, 300, 0, 2), idea(3, 1000, 1000, 3)] })
+    const board = screen.getByTestId("board")
+    fireEvent.pointerDown(board, { pointerId: 5, button: 0, shiftKey: true, clientX: -10, clientY: -10, pointerType: "mouse" })
+    fireEvent.pointerMove(board, { pointerId: 5, clientX: 350, clientY: 50, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 5, clientX: 350, clientY: 50, pointerType: "mouse" })
+
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+    expect(card("idea 2")).toHaveAttribute("data-selected", "true")
+    expect(card("idea 3")).not.toHaveAttribute("data-selected")
+
+    fireEvent.keyDown(board, { key: "Escape" })
+    expect(screen.queryByText(/selected$/)).not.toBeInTheDocument()
+  })
+
+  it("a plain click on the background clears the selection, but a pan does not", () => {
+    setup({ ideas: [idea(1, 0, 0, 1)] })
+    const board = screen.getByTestId("board")
+    shiftClick(card("idea 1"))
+
+    fireEvent.pointerDown(board, { pointerId: 6, button: 0, clientX: 600, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerMove(board, { pointerId: 6, clientX: 700, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 6, clientX: 700, clientY: 600, pointerType: "mouse" })
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+
+    fireEvent.pointerDown(board, { pointerId: 7, button: 0, clientX: 600, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 7, clientX: 600, clientY: 600, pointerType: "mouse" })
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
   })
 })

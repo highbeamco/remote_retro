@@ -31,6 +31,26 @@ defmodule RemoteRetroWeb.RetroChannel.Reply do
     end
   end
 
+  @doc "Reads a list of `%{\"id\", \"x\", \"y\"}` moves into `[{id, x, y}]`; coordinates must be numbers."
+  def moves(moves) when is_list(moves) do
+    Enum.reduce_while(moves, {:ok, []}, fn
+      %{"x" => x, "y" => y} = move, {:ok, acc} when is_number(x) and is_number(y) ->
+        case id(move, "id") do
+          {:ok, id} -> {:cont, {:ok, [{id, x, y} | acc]}}
+          error -> {:halt, error}
+        end
+
+      _, _ ->
+        {:halt, {:error, :invalid}}
+    end)
+    |> case do
+      {:ok, parsed} -> {:ok, Enum.reverse(parsed)}
+      error -> error
+    end
+  end
+
+  def moves(_), do: {:error, :invalid}
+
   defp errors(changeset) do
     Ecto.Changeset.traverse_errors(changeset, fn {message, opts} ->
       Regex.replace(~r"%{(\w+)}", message, fn _, key ->

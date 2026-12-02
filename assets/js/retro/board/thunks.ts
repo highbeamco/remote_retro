@@ -28,6 +28,31 @@ export const pushDrag =
     extra.channel?.push("idea:drag", payload).catch(() => {})
   }
 
+type Move = { id: number; x: number; y: number }
+
+/** Broadcast-only drag positions for a multi-card drag, in one push. */
+export const pushDragMany =
+  (moves: Move[]): BoardThunk<void> =>
+  (_dispatch, _getState, extra) => {
+    extra.channel?.push("ideas:drag", { moves }).catch(() => {})
+  }
+
+/** Persist a multi-card drop in one push; on rejection put every card back. */
+export const moveIdeas = createBoardAsyncThunk(
+  "board/moveIdeas",
+  async ({ moves, from }: { moves: Move[]; from: Move[] }, { extra, dispatch, rejectWithValue }) => {
+    try {
+      if (!extra.channel) throw new PushError("not connected")
+      await extra.channel.push("ideas:move", { moves })
+    } catch (e) {
+      for (const p of from) dispatch(ideaMovedLocally(p))
+      const reason = reasonOf(e)
+      dispatch(toastShown("error", `Couldn't move ideas: ${reason}`))
+      return rejectWithValue(reason)
+    }
+  },
+)
+
 /** Persist a drop; on rejection put the card back where it started. */
 export const moveIdea = createBoardAsyncThunk(
   "board/moveIdea",
@@ -65,7 +90,7 @@ export const updateGroupLabel = createBoardAsyncThunk(
   },
 )
 
-// One RemoteDragStore (and one `idea:dragged` registration) per channel
+// One RemoteDragStore (and one set of drag registrations) per channel
 // instance: RetroChannel.on has no unsubscribe, so never register twice.
 const storesByChannel = new WeakMap<object, RemoteDragStore>()
 
@@ -80,6 +105,10 @@ export const subscribeRemoteDrags = (): BoardThunk<RemoteDragStore> => (_dispatc
     channel.on("idea:dragged", ({ id, x, y, user_id }) => {
       if (user_id === getState().ui.currentUserId) return
       created.set(id, { x, y, userId: user_id })
+    })
+    channel.on("ideas:dragged", ({ moves, user_id }) => {
+      if (user_id === getState().ui.currentUserId) return
+      for (const { id, x, y } of moves) created.set(id, { x, y, userId: user_id })
     })
   }
   return store

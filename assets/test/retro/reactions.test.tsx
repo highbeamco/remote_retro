@@ -23,7 +23,7 @@ function broadcastingChannel() {
 }
 
 const picker = () => screen.queryByRole("dialog", { name: "Pick a reaction" })
-const addButton = () => screen.getByRole("button", { name: "Add a reaction" })
+const addButton = () => screen.getByRole("button", { name: "React" })
 
 describe("reaction picker", () => {
   async function openPicker() {
@@ -33,10 +33,10 @@ describe("reaction picker", () => {
     return { push, search: screen.getByRole("searchbox", { name: "Search emoji" }) }
   }
 
-  it("is offered on your own row only", () => {
+  it("is offered once, in the contributors header rather than beside a name", () => {
     renderWithStore(<UserList />, setup())
-    expect(screen.getAllByRole("button", { name: "Add a reaction" })).toHaveLength(1)
-    expect(addButton().closest("li")).toHaveTextContent("Ada Lovelace")
+    expect(screen.getAllByRole("button", { name: "React" })).toHaveLength(1)
+    expect(addButton().closest("li")).toBeNull()
   })
 
   it("opens with the search box focused and filters by name and keyword", async () => {

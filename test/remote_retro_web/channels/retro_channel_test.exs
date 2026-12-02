@@ -223,6 +223,57 @@ defmodule RemoteRetroWeb.RetroChannelTest do
       }
     end
 
+    test "ideas:move drops several ideas and regroups once", %{facilitator: f, guest: g} do
+      retro = retro_fixture(f, %{stage: "grouping"})
+      a = idea_fixture(retro, f, %{x: 0.0, y: 0.0})
+      b = idea_fixture(retro, f, %{x: 1000.0, y: 0.0})
+      c = idea_fixture(retro, f, %{x: 2000.0, y: 0.0})
+      {:ok, _} = Groups.sync(retro.id)
+      socket = room(g, retro)
+
+      moves = [%{"id" => b.id, "x" => 40, "y" => 30}, %{"id" => c.id, "x" => 80, "y" => 60}]
+      assert_reply push(socket, "ideas:move", %{"moves" => moves}), :ok, _
+      assert_broadcast "groups:synced", %{groups: [_], ideas: ideas}
+      refute_broadcast "groups:synced", _
+      assert %{x: 80.0, y: 60.0} = Enum.find(ideas, &(&1.id == c.id))
+      assert [_] = Enum.uniq(for i <- [a, b, c], do: Repo.reload!(i).group_id)
+    end
+
+    test "ideas:move rejects bad batches and moves nothing", %{facilitator: f} do
+      retro = retro_fixture(f, %{stage: "grouping"})
+      other = retro_fixture(f, %{stage: "grouping"})
+      a = idea_fixture(retro, f, %{x: 0.0, y: 0.0})
+      foreign = idea_fixture(other, f, %{x: 0.0, y: 0.0})
+      socket = room(f, retro)
+      move = fn id, x -> %{"id" => id, "x" => x, "y" => 0} end
+
+      for {moves, reason} <- [
+            {[move.(a.id, 5), move.(foreign.id, 5)], "not_found"},
+            {[move.(a.id, 5), move.(a.id, 6)], "invalid"},
+            {[move.(a.id, "5")], "invalid"},
+            {[], "invalid"},
+            {"nope", "invalid"}
+          ] do
+        assert_reply push(socket, "ideas:move", %{"moves" => moves}), :error, %{reason: ^reason}
+      end
+
+      assert Repo.reload!(a).x == 0.0
+    end
+
+    test "ideas:drag relays the batch to the others in one broadcast", %{facilitator: f, guest: g} do
+      retro = retro_fixture(f, %{stage: "grouping"})
+      a = idea_fixture(retro, f, %{x: 0.0, y: 0.0})
+      b = idea_fixture(retro, f, %{x: 300.0, y: 0.0})
+      socket = room(g, retro)
+
+      moves = [%{"id" => a.id, "x" => 10, "y" => 20}, %{"id" => b.id, "x" => 310, "y" => 20}]
+      assert_reply push(socket, "ideas:drag", %{"moves" => moves}), :ok, _
+      assert_broadcast "ideas:dragged", %{moves: relayed, user_id: uid}
+      assert relayed == [%{id: a.id, x: 10, y: 20}, %{id: b.id, x: 310, y: 20}]
+      assert uid == g.id
+      refute_broadcast "idea:dragged", _
+    end
+
     test "group:update sets a user label", %{facilitator: f, guest: g} do
       retro = retro_fixture(f, %{stage: "grouping"})
       group = group_fixture(retro)

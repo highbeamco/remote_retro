@@ -105,6 +105,8 @@ export interface PushEvents {
   "idea:delete": { id: number }
   "idea:drag": { id: number; x: number; y: number }
   "idea:move": { id: number; x: number; y: number }
+  "ideas:drag": { moves: { id: number; x: number; y: number }[] }
+  "ideas:move": { moves: { id: number; x: number; y: number }[] }
   "group:update": { id: number; label: string }
   "vote:create": { group_id: number }
   "vote:delete": { id: number }
@@ -127,6 +129,7 @@ export interface BroadcastEvents {
   "idea:upserted": { idea: Idea }
   "idea:deleted": { id: number }
   "idea:dragged": { id: number; x: number; y: number; user_id: number }
+  "ideas:dragged": { moves: { id: number; x: number; y: number }[]; user_id: number }
   "groups:synced": { groups: Group[]; ideas: IdeaPosition[] }
   "group:updated": { group: Group }
   "vote:created": { vote: Vote }

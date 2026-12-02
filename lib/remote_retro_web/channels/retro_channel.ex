@@ -107,6 +107,31 @@ defmodule RemoteRetroWeb.RetroChannel do
     end
   end
 
+  # Multi-card drag preview: one auth query and one broadcast for the whole batch.
+  def handle_in("ideas:drag", %{"moves" => moves}, socket) do
+    with {:ok, moves} <- Reply.moves(moves),
+         :ok <- Ideas.authorize_drags(retro(socket), Enum.map(moves, &elem(&1, 0))) do
+      broadcast_from!(socket, "ideas:dragged", %{
+        moves: Enum.map(moves, fn {id, x, y} -> %{id: id, x: x, y: y} end),
+        user_id: user_id(socket)
+      })
+
+      Reply.ok(socket, %{})
+    else
+      error -> Reply.error(socket, error)
+    end
+  end
+
+  def handle_in("ideas:move", %{"moves" => moves}, socket) do
+    with {:ok, moves} <- Reply.moves(moves),
+         {:ok, synced} <- Ideas.move_ideas(retro(socket), moves) do
+      broadcast!(socket, "groups:synced", synced)
+      Reply.ok(socket, %{})
+    else
+      error -> Reply.error(socket, error)
+    end
+  end
+
   def handle_in("group:update", params, socket) do
     with {:ok, id} <- Reply.id(params, "id"),
          {:ok, group} <- Groups.update_label(retro(socket), id, params["label"]) do

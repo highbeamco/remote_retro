@@ -93,3 +93,31 @@ export function groupSizesOf(cards: Card[]) {
   for (const c of cards) if (c.groupId != null) sizes.set(c.groupId, (sizes.get(c.groupId) ?? 0) + 1)
   return sizes
 }
+
+/**
+ * Where to move `selectedIds` so they all end up in one group. The anchor is the selected
+ * card in the biggest existing group (ties: top-left), and its group stays put; every other
+ * selected card is tucked under that stack in reading order, avoiding unrelated cards.
+ */
+export function groupPositions(cards: Card[], selectedIds: ReadonlySet<number>): (Point & { id: number })[] {
+  const selected = cards.filter((c) => selectedIds.has(c.id))
+  if (selected.length < 2) return []
+  const sizes = groupSizesOf(cards)
+  const size = (c: Card) => (c.groupId == null ? 1 : (sizes.get(c.groupId) ?? 1))
+  const readingOrder = (a: Card, b: Card) => a.y - b.y || a.x - b.x
+  const anchor = [...selected].sort((a, b) => size(b) - size(a) || readingOrder(a, b))[0]
+
+  const inAnchor = (c: Card) => c.id === anchor.id || (anchor.groupId != null && c.groupId === anchor.groupId)
+  const targets = cards.filter(inAnchor)
+  const moving = selected.filter((c) => !inAnchor(c)).sort(readingOrder)
+  const movingIds = new Set(moving.map((c) => c.id))
+  const others = cards.filter((c) => !inAnchor(c) && !movingIds.has(c.id))
+
+  const moves: (Point & { id: number })[] = []
+  for (const card of moving) {
+    const at = joinPosition(targets, others, card.h)!
+    moves.push({ id: card.id, x: at.x, y: at.y })
+    targets.push({ ...card, ...at })
+  }
+  return moves
+}

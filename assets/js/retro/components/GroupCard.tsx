@@ -28,14 +28,11 @@ export function GroupCard({ group, actions, badge, compact = false, headingLevel
           {badge}
           <Heading
             id={titleId}
-            className={`min-w-0 flex-1 break-words text-sm leading-5 ${ideaAsTitle ? "" : "font-semibold"} ${title ? "" : "text-base-content/50 italic"}`}
+            className={`flex min-w-0 flex-1 items-start gap-1 text-sm leading-5 ${ideaAsTitle ? "" : "font-semibold"} ${title ? "" : "text-base-content/50 italic"}`}
           >
-            {ideaAsTitle && (
-              <span className="mr-1 inline-block align-[-5px]">
-                <CategoryIcon category={group.ideas[0].category} size="sm" plain />
-              </span>
-            )}
-            {title ?? "Unlabeled group"}
+            {/* A flex item, not inline, so it lines up with the badge and the first line of text. */}
+            {ideaAsTitle && <CategoryIcon category={group.ideas[0].category} size="sm" plain />}
+            <span className="min-w-0 flex-1 break-words">{title ?? "Unlabeled group"}</span>
           </Heading>
           {actions}
         </div>

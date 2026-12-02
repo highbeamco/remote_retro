@@ -6,7 +6,7 @@ import { ideaMovedLocally } from "../store/slices"
 import type { User } from "../types"
 import type { PlacedIdea } from "./selectors"
 import type { RemoteDragStore } from "./remoteDrags"
-import { moveIdea, pushDrag } from "./thunks"
+import { moveIdea, moveIdeas, pushDrag, pushDragMany } from "./thunks"
 import { throttle, type Throttled } from "./throttle"
 
 export const DRAG_PUSH_MS = 50
@@ -22,15 +22,34 @@ const raf: (cb: () => void) => number =
 const caf: (id: number) => void =
   typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id)
 
+type Point = { x: number; y: number }
+type Move = { id: number; x: number; y: number }
+
 interface DragState {
   pointerId: number
-  startClient: { x: number; y: number }
-  from: { x: number; y: number }
-  latest: { x: number; y: number }
+  startClient: Point
+  from: Point
+  latest: Point
+  /** Other selected cards riding along, at their start positions. */
+  others: Move[]
   moved: boolean
   frame: number | null
-  push: Throttled<[{ id: number; x: number; y: number }]>
+  push: Throttled<[Move[]]>
 }
+
+/** Board-owned multi-select; a stable object so memoised cards don't re-render. */
+export interface Selection {
+  toggle: (id: number) => void
+  clear: () => void
+  /** The other selected cards (that nobody else is dragging), at their current positions. */
+  others: (id: number) => Move[]
+}
+
+const NO_SELECTION: Selection = { toggle: () => {}, clear: () => {}, others: () => [] }
+
+/** Every card in a drag at `offset` from where it started. */
+const shifted = (cards: Move[], offset: Point): Move[] =>
+  cards.map((c) => ({ id: c.id, x: c.x + offset.x, y: c.y + offset.y }))
 
 export interface StickyCardProps {
   idea: PlacedIdea
@@ -39,9 +58,20 @@ export interface StickyCardProps {
   disabled: boolean
   remoteDrags: RemoteDragStore
   users: Record<number, User | undefined>
+  selected?: boolean
+  selection?: Selection
 }
 
-export const StickyCard = memo(function StickyCard({ idea, color, scale, disabled, remoteDrags, users }: StickyCardProps) {
+export const StickyCard = memo(function StickyCard({
+  idea,
+  color,
+  scale,
+  disabled,
+  remoteDrags,
+  users,
+  selected = false,
+  selection = NO_SELECTION,
+}: StickyCardProps) {
   const dispatch = useAppDispatch()
   const drag = useRef<DragState | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -72,17 +102,34 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.stopPropagation()
     if (blocked || drag.current || (e.pointerType === "mouse" && e.button !== 0)) return
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      selection.toggle(idea.id)
+      return
+    }
+    // Dragging a selected card brings the rest of the selection; any other card starts afresh.
+    const others = selected ? selection.others(idea.id) : []
+    if (!selected) selection.clear()
     e.currentTarget.setPointerCapture?.(e.pointerId)
     drag.current = {
       pointerId: e.pointerId,
       startClient: { x: e.clientX, y: e.clientY },
       from: { x: idea.x, y: idea.y },
       latest: { x: idea.x, y: idea.y },
+      others,
       moved: false,
       frame: null,
-      push: throttle((p) => dispatch(pushDrag(p)), DRAG_PUSH_MS),
+      push: throttle(
+        (moves: Move[]) => dispatch(moves.length === 1 ? pushDrag(moves[0]) : pushDragMany(moves)),
+        DRAG_PUSH_MS,
+      ),
     }
   }
+
+  /** This card and any riding along, all moved by `offset`. */
+  const cardsAt = (d: DragState, offset: Point): Move[] => [
+    { id: idea.id, x: d.from.x + offset.x, y: d.from.y + offset.y },
+    ...shifted(d.others, offset),
+  ]
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
@@ -97,11 +144,12 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
     }
     const s = scaleRef.current
     d.latest = { x: Math.round(d.from.x + dx / s), y: Math.round(d.from.y + dy / s) }
-    d.push({ id: idea.id, ...d.latest })
+    const offset = { x: d.latest.x - d.from.x, y: d.latest.y - d.from.y }
+    d.push(cardsAt(d, offset))
     if (d.frame == null) {
       d.frame = raf(() => {
         d.frame = null
-        dispatch(ideaMovedLocally({ id: idea.id, ...d.latest }))
+        for (const m of cardsAt(d, { x: d.latest.x - d.from.x, y: d.latest.y - d.from.y })) dispatch(ideaMovedLocally(m))
       })
     }
   }
@@ -115,11 +163,14 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
     d.push.cancel()
     setDragging(false)
     if (!d.moved) return
+    const start = cardsAt(d, { x: 0, y: 0 })
     if (commit) {
-      dispatch(ideaMovedLocally({ id: idea.id, ...d.latest }))
-      dispatch(moveIdea({ id: idea.id, ...d.latest, from: d.from }))
+      const moves = cardsAt(d, { x: d.latest.x - d.from.x, y: d.latest.y - d.from.y })
+      for (const m of moves) dispatch(ideaMovedLocally(m))
+      if (moves.length === 1) dispatch(moveIdea({ ...moves[0], from: d.from }))
+      else dispatch(moveIdeas({ moves, from: start }))
     } else {
-      dispatch(ideaMovedLocally({ id: idea.id, ...d.from }))
+      for (const m of start) dispatch(ideaMovedLocally(m))
     }
   }
 
@@ -137,6 +188,14 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
     if (blocked) return
     const from = { x: idea.x, y: idea.y }
     const to = { x: idea.x + step[0], y: idea.y + step[1] }
+    const others = selected ? selection.others(idea.id) : []
+    if (others.length > 0) {
+      const start = [{ id: idea.id, ...from }, ...others]
+      const moves = shifted(start, { x: step[0], y: step[1] })
+      for (const m of moves) dispatch(ideaMovedLocally(m))
+      dispatch(moveIdeas({ moves, from: start }))
+      return
+    }
     dispatch(ideaMovedLocally({ id: idea.id, ...to }))
     dispatch(moveIdea({ id: idea.id, ...to, from }))
   }
@@ -150,11 +209,12 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
       role="button"
       tabIndex={0}
       aria-roledescription="draggable idea"
-      aria-label={`${idea.category} idea: ${idea.body}`}
+      aria-label={`${idea.category} idea: ${idea.body}${selected ? " (selected)" : ""}`}
       aria-disabled={blocked || undefined}
       data-idea-id={idea.id}
       data-dragging={dragging || undefined}
       data-locked={locked || undefined}
+      data-selected={selected || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endDrag(e, true)}
@@ -162,7 +222,8 @@ export const StickyCard = memo(function StickyCard({ idea, color, scale, disable
       onLostPointerCapture={(e) => endDrag(e, true)}
       onKeyDown={onKeyDown}
       className={[
-        "absolute left-0 top-0 flex flex-col rounded-md border bg-base-100 p-2 shadow-sm outline-none",
+        "absolute left-0 top-0 flex flex-col rounded-md border bg-base-100 p-2 shadow-sm",
+        selected ? "outline-2 outline-offset-2 outline-primary" : "outline-none",
         "focus-visible:ring-2 focus-visible:ring-primary",
         dragging ? "z-20 cursor-grabbing shadow-xl" : blocked ? "cursor-not-allowed" : "cursor-grab",
         // Lift the card under the pointer (or keyboard focus) out of its stack so it can be read.
