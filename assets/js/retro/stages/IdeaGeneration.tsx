@@ -163,7 +163,7 @@ export function IdeaGeneration() {
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-3 p-3 sm:p-4">
       <h1 className="sr-only">Ideas</h1>
-      <IdeaForm categories={categories} category={category} onCategoryChange={setCategory} status={<TypingIndicator />} />
+      <IdeaForm categories={categories} onSubmitted={setCategory} status={<TypingIndicator />} />
       <DevSeedButton />
 
       {isDesktop ? (

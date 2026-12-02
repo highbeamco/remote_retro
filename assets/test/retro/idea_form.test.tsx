@@ -9,7 +9,7 @@ describe("IdeaForm (idea generation)", () => {
   it("rejects empty submissions", async () => {
     const { channel, push } = mockChannel()
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.type(screen.getByLabelText("Idea"), "{Enter}")
+    await userEvent.click(screen.getByRole("button", { name: "Submit as Happy" }))
     expect(screen.getByText("Write something before submitting.")).toBeInTheDocument()
     expect(screen.getByLabelText("Idea")).toHaveAttribute("aria-invalid", "true")
     expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
@@ -42,25 +42,32 @@ describe("IdeaForm (idea generation)", () => {
     expect(await screen.findByText("Too many meetings")).toBeInTheDocument()
   })
 
-  it("picks the category without submitting when nothing is typed, then Enter uses it", async () => {
-    const { channel, push } = creating()
-    renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.click(screen.getByRole("button", { name: "Submit as Confused" }))
-    expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
-    expect(screen.queryByText("Write something before submitting.")).not.toBeInTheDocument()
-    expect(screen.getByLabelText("Idea")).toHaveFocus()
-    await userEvent.keyboard("Why?{Enter}")
-    expect(push).toHaveBeenCalledWith("idea:create", { category: "confused", body: "Why?" })
+  it("has no selected category: the buttons are plain submit buttons", () => {
+    renderWithStore(<IdeaGeneration />, setup(snapshot()))
+    for (const name of ["Submit as Happy", "Submit as Sad", "Submit as Confused"]) {
+      const button = screen.getByRole("button", { name })
+      expect(button).not.toHaveAttribute("aria-pressed")
+      expect(button.className).not.toMatch(/border-primary|bg-primary/)
+    }
   })
 
-  it("submits to a category with Alt+number and keeps it for Enter", async () => {
+  it("Enter alone doesn't submit; it shows how to pick a category", async () => {
+    const { channel, push } = creating()
+    renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
+    await userEvent.type(screen.getByLabelText("Idea"), "Why?{Enter}")
+    expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
+    expect(screen.getByLabelText("Idea")).toHaveValue("Why?")
+    expect(screen.getByText(/pick a category to submit/i)).toBeInTheDocument()
+  })
+
+  it("submits to a category with Alt+number", async () => {
     const { channel, push } = creating()
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
     await userEvent.type(screen.getByLabelText("Idea"), "Flaky CI{Alt>}2{/Alt}")
     expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Flaky CI" })
     expect(screen.getByLabelText("Idea")).toHaveValue("")
-    await userEvent.keyboard("Slow deploys{Enter}")
-    expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Slow deploys" })
+    await userEvent.keyboard("Who owns on-call?{Alt>}3{/Alt}")
+    expect(push).toHaveBeenCalledWith("idea:create", { category: "confused", body: "Who owns on-call?" })
   })
 
   it("restores the text when the server rejects it", async () => {
@@ -68,7 +75,8 @@ describe("IdeaForm (idea generation)", () => {
       event === "idea:create" ? Promise.reject(new PushError("invalid")) : Promise.resolve({}),
     )
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.type(screen.getByLabelText("Idea"), "Hello{Enter}")
+    await userEvent.type(screen.getByLabelText("Idea"), "Hello")
+    await userEvent.click(screen.getByRole("button", { name: "Submit as Happy" }))
     expect(await screen.findByDisplayValue("Hello")).toBeInTheDocument()
   })
 
