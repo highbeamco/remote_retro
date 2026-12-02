@@ -32,8 +32,7 @@ export function UserList() {
 
   return (
     <section aria-labelledby={headingId}>
-      {/* `relative`: the reaction picker drops below this header. React lives here, not beside your
-          name, so it doesn't read as a "set status" button. */}
+      {/* `relative`: the reaction picker drops below this header. */}
       <div className="relative mb-2 flex items-center gap-2">
         <h2 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
           Contributors <span className="badge badge-sm badge-ghost">{contributors.length}</span>
