@@ -9,7 +9,7 @@ describe("IdeaForm (idea generation)", () => {
   it("rejects empty submissions", async () => {
     const { channel, push } = mockChannel()
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.click(screen.getByRole("button", { name: /add idea/i }))
+    await userEvent.type(screen.getByLabelText("Idea"), "{Enter}")
     expect(screen.getByText("Write something before submitting.")).toBeInTheDocument()
     expect(screen.getByLabelText("Idea")).toHaveAttribute("aria-invalid", "true")
     expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
@@ -22,21 +22,45 @@ describe("IdeaForm (idea generation)", () => {
     await userEvent.click(textarea)
     await userEvent.paste("x".repeat(MAX_IDEA_LENGTH + 1))
     expect(screen.getByText(`${MAX_IDEA_LENGTH + 1}/${MAX_IDEA_LENGTH}`)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: /add idea/i }))
+    await userEvent.click(screen.getByRole("button", { name: "Submit as Happy" }))
     expect(screen.getByText(/keep it under/i)).toBeInTheDocument()
     expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
   })
 
-  it("submits the trimmed body in the chosen category and clears the field", async () => {
-    const { channel, push } = mockChannel((event, payload) =>
+  const creating = () =>
+    mockChannel((event, payload) =>
       Promise.resolve(event === "idea:create" ? { idea: idea({ id: 7, ...(payload as object) }) } : {}),
     )
+
+  it("submits the trimmed body with a category button and clears the field", async () => {
+    const { channel, push } = creating()
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.click(screen.getByRole("radio", { name: /sad/i }))
-    await userEvent.type(screen.getByLabelText("Idea"), "  Too many meetings  {Enter}")
+    await userEvent.type(screen.getByLabelText("Idea"), "  Too many meetings  ")
+    await userEvent.click(screen.getByRole("button", { name: "Submit as Sad" }))
     expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Too many meetings" })
     expect(screen.getByLabelText("Idea")).toHaveValue("")
     expect(await screen.findByText("Too many meetings")).toBeInTheDocument()
+  })
+
+  it("picks the category without submitting when nothing is typed, then Enter uses it", async () => {
+    const { channel, push } = creating()
+    renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
+    await userEvent.click(screen.getByRole("button", { name: "Submit as Confused" }))
+    expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
+    expect(screen.queryByText("Write something before submitting.")).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Idea")).toHaveFocus()
+    await userEvent.keyboard("Why?{Enter}")
+    expect(push).toHaveBeenCalledWith("idea:create", { category: "confused", body: "Why?" })
+  })
+
+  it("submits to a category with Alt+number and keeps it for Enter", async () => {
+    const { channel, push } = creating()
+    renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
+    await userEvent.type(screen.getByLabelText("Idea"), "Flaky CI{Alt>}2{/Alt}")
+    expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Flaky CI" })
+    expect(screen.getByLabelText("Idea")).toHaveValue("")
+    await userEvent.keyboard("Slow deploys{Enter}")
+    expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Slow deploys" })
   })
 
   it("restores the text when the server rejects it", async () => {
