@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { CATEGORY_META } from "../categories"
 import { CategoryIcon } from "./CategoryIcon"
 import { submitOnEnter } from "./keyboard"
@@ -34,8 +34,11 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
   const [body, setBody] = useState("")
   const [error, setError] = useState<string | null>(null)
   const notifyTyping = useThrottle(() => dispatch(sendTyping()), TYPING_THROTTLE_MS)
-  // Enter alone has no category to submit to, so it shows how to pick one instead.
-  const [nudge, setNudge] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
+  // Enter jumps to the last category used, so Enter twice repeats it.
+  const [lastIndex, setLastIndex] = useState(0)
+  const [picking, setPicking] = useState(false)
   const bodyId = useId()
   const errorId = useId()
   const hintId = useId()
@@ -43,12 +46,13 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
   const shortcuts = `${ALT_LABEL}1–${categories.length}`
 
   const submit = async (as: Category) => {
-    setNudge(false)
+    textareaRef.current?.focus()
     const problem = validateIdeaBody(body)
     if (problem) {
       setError(problem)
       return
     }
+    setLastIndex(categories.indexOf(as))
     const submitted = body.trim()
     setBody("")
     setError(null)
@@ -65,7 +69,23 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
       void submit(categories[index])
       return
     }
-    submitOnEnter(e, () => setNudge(true))
+    submitOnEnter(e, () => {
+      const problem = validateIdeaBody(body)
+      if (problem) setError(problem)
+      else buttonRefs.current[Math.min(lastIndex, categories.length - 1)]?.focus()
+    })
+  }
+
+  // Arrows rotate through the buttons (wrapping); Esc goes back to the text.
+  const onButtonKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (step) {
+      e.preventDefault()
+      buttonRefs.current[(i + step + categories.length) % categories.length]?.focus()
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      textareaRef.current?.focus()
+    }
   }
 
   return (
@@ -83,6 +103,7 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
               Idea
             </label>
             <textarea
+              ref={textareaRef}
               id={bodyId}
               className={`textarea w-full resize-none sm:min-h-0 sm:flex-1 ${error ? "textarea-error" : ""}`}
               rows={2}
@@ -99,17 +120,29 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
             />
           </div>
           {/* Three submit buttons, one per category. */}
-          <div role="group" aria-label="Submit as" className="join w-full sm:join-vertical sm:w-36 sm:shrink-0">
+          <div
+            role="group"
+            aria-label="Submit as"
+            className="join w-full sm:join-vertical sm:w-36 sm:shrink-0"
+            onFocus={() => setPicking(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPicking(false)
+            }}
+          >
             {categories.map((c, i) => {
               const label = CATEGORY_META[c].label
               return (
                 <button
                   key={c}
+                  ref={(el) => {
+                    buttonRefs.current[i] = el
+                  }}
                   type="button"
                   aria-label={`Submit as ${label}`}
                   aria-keyshortcuts={`Alt+${i + 1}`}
                   title={`Submit as ${label} (${ALT_LABEL}${i + 1})`}
                   onClick={() => void submit(c)}
+                  onKeyDown={(e) => onButtonKeyDown(e, i)}
                   className="btn join-item flex-1 justify-start gap-2 font-medium sm:btn-sm sm:w-full sm:flex-none"
                 >
                   <CategoryIcon category={c} size="sm" />
@@ -128,13 +161,13 @@ export function IdeaForm({ categories, onSubmitted, status }: IdeaFormProps) {
             <span id={errorId} className="text-error">
               {error}
             </span>
-          ) : nudge ? (
-            <span id={hintId} className="text-warning" role="status">
-              Pick a category to submit: click one, or press {shortcuts}.
+          ) : picking ? (
+            <span id={hintId} className="hidden text-base-content/50 sm:inline">
+              ↑↓ to choose · Enter to submit · Esc to keep editing
             </span>
           ) : (
             <span id={hintId} className="hidden text-base-content/50 sm:inline">
-              Click a category or press {shortcuts} to submit · Shift+Enter for a new line
+              Enter to pick a category · {shortcuts} to submit straight away · Shift+Enter for a new line
             </span>
           )}
           <span className="ml-auto flex min-w-0 items-center gap-3">

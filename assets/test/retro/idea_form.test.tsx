@@ -51,13 +51,37 @@ describe("IdeaForm (idea generation)", () => {
     }
   })
 
-  it("Enter alone doesn't submit; it shows how to pick a category", async () => {
+  it("Enter moves to the buttons, arrows rotate, Enter submits and returns to the text", async () => {
     const { channel, push } = creating()
     renderWithStore(<IdeaGeneration />, setup(snapshot(), { channel }))
-    await userEvent.type(screen.getByLabelText("Idea"), "Why?{Enter}")
+    const textarea = screen.getByLabelText("Idea")
+    await userEvent.type(textarea, "Why?{Enter}")
     expect(push).not.toHaveBeenCalledWith("idea:create", expect.anything())
-    expect(screen.getByLabelText("Idea")).toHaveValue("Why?")
-    expect(screen.getByText(/pick a category to submit/i)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Submit as Happy" })).toHaveFocus()
+
+    await userEvent.keyboard("{ArrowUp}")
+    expect(screen.getByRole("button", { name: "Submit as Confused" })).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    expect(screen.getByRole("button", { name: "Submit as Happy" })).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}{Enter}")
+    expect(push).toHaveBeenCalledWith("idea:create", { category: "sad", body: "Why?" })
+    expect(textarea).toHaveFocus()
+
+    // The next Enter starts on the category just used.
+    await userEvent.keyboard("Again{Enter}")
+    expect(screen.getByRole("button", { name: "Submit as Sad" })).toHaveFocus()
+  })
+
+  it("Esc on the buttons goes back to the text; Enter on empty text shows an error", async () => {
+    renderWithStore(<IdeaGeneration />, setup(snapshot()))
+    const textarea = screen.getByLabelText("Idea")
+    await userEvent.type(textarea, "{Enter}")
+    expect(textarea).toHaveFocus()
+    expect(screen.getByText("Write something before submitting.")).toBeInTheDocument()
+
+    await userEvent.type(textarea, "x{Enter}{Escape}")
+    expect(textarea).toHaveFocus()
+    expect(textarea).toHaveValue("x")
   })
 
   it("submits to a category with Alt+number", async () => {
