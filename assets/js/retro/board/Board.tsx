@@ -1,11 +1,13 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { CARD_W, cardHeight } from "../constants"
+import { groupPositions, toCards } from "../stages/listMoves"
 import { useAppDispatch, useAppSelector } from "../store/hooks"
+import { ideaMovedLocally } from "../store/slices"
 import { boundsOf } from "./geometry"
 import { GroupLabel } from "./GroupLabel"
 import { StickyCard, type Selection } from "./StickyCard"
 import { ZoomControls } from "./ZoomControls"
-import { subscribeRemoteDrags } from "./thunks"
+import { moveIdea, moveIdeas, subscribeRemoteDrags } from "./thunks"
 import { selectAiBusy, selectBoardLayout, selectPlacedIdeas, selectUnplacedIdeas, selectUsers } from "./selectors"
 import { useViewport } from "./useViewport"
 
@@ -63,7 +65,23 @@ export function Board({ mode }: BoardProps) {
     }),
     [remoteDrags],
   )
-  const selectedCount = ideas.filter((i) => selected.has(i.id)).length
+  const selectedIdeas = ideas.filter((i) => selected.has(i.id))
+  const selectedCount = selectedIdeas.length
+  const alreadyOneGroup =
+    selectedIdeas[0]?.group_id != null && selectedIdeas.every((i) => i.group_id === selectedIdeas[0].group_id)
+
+  // Pull the selection into one stack (one ideas:move), then clear it.
+  const groupSelected = () => {
+    const moves = groupPositions(toCards(ideasRef.current), selectedRef.current)
+    if (moves.length > 0) {
+      const byId = new Map(ideasRef.current.map((i) => [i.id, i]))
+      const from = moves.map((m) => ({ id: m.id, x: byId.get(m.id)!.x, y: byId.get(m.id)!.y }))
+      for (const m of moves) dispatch(ideaMovedLocally(m))
+      if (moves.length === 1) dispatch(moveIdea({ ...moves[0], from: from[0] }))
+      else dispatch(moveIdeas({ moves, from }))
+    }
+    selection.clear()
+  }
 
   // Shift-drag on the background draws a selection box (container pixels); other presses pan.
   const [box, setBox] = useState<Rect | null>(null)
@@ -240,6 +258,16 @@ export function Board({ mode }: BoardProps) {
           >
             <span className="tabular-nums">{selectedCount} selected</span>
             <span className="hidden text-base-content/50 sm:inline">· drag one to move them all</span>
+            <button
+              type="button"
+              className="btn btn-primary btn-xs rounded-full"
+              onClick={groupSelected}
+              disabled={aiBusy || selectedCount < 2 || alreadyOneGroup}
+              title={alreadyOneGroup ? "Already one group" : "Stack the selected ideas into one group"}
+            >
+              <span className="hero-rectangle-stack-micro size-3.5" aria-hidden="true" />
+              Group
+            </button>
             <button type="button" className="btn btn-ghost btn-xs rounded-full" onClick={selection.clear}>
               Clear <kbd className="kbd kbd-xs">Esc</kbd>
             </button>

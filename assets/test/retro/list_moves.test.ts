@@ -4,6 +4,7 @@ import {
   EJECT_GAP_Y,
   JOIN_OVERLAP,
   freeSlot,
+  groupPositions,
   joinPosition,
   joins,
   type Card,
@@ -58,5 +59,34 @@ describe("freeSlot", () => {
 
   it("starts at the origin on an empty board", () => {
     expect(freeSlot([], 120)).toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe("groupPositions", () => {
+  it("stacks the selection under the top-left card when none is grouped", () => {
+    const cards = [card(1, 500, 0), card(2, 0, 0), card(3, 0, 400)]
+    const moves = groupPositions(cards, new Set([1, 2, 3]))
+    expect(moves).toEqual([
+      { id: 1, x: 0, y: 120 - JOIN_OVERLAP },
+      { id: 3, x: 0, y: 2 * (120 - JOIN_OVERLAP) },
+    ])
+  })
+
+  it("anchors on the biggest group, leaves it in place, and adds the rest", () => {
+    const cards = [card(1, 0, 0), card(2, 600, 0, 7), card(3, 600, 108, 7), card(4, 900, 600)]
+    const moves = groupPositions(cards, new Set([1, 2]))
+    expect(moves).toEqual([{ id: 1, x: 600, y: 108 + 120 - JOIN_OVERLAP }])
+    expect(moves.some((m) => m.id === 3)).toBe(false)
+  })
+
+  it("never lands on an unselected card", () => {
+    const cards = [card(1, 0, 0), card(2, 0, 200), card(3, 800, 0)]
+    const [move] = groupPositions(cards, new Set([1, 3]))
+    expect(joins({ ...move, h: 120 }, cards[1])).toBe(false)
+    expect(joins({ ...move, h: 120 }, cards[0])).toBe(true)
+  })
+
+  it("does nothing for fewer than two", () => {
+    expect(groupPositions([card(1, 0, 0)], new Set([1]))).toEqual([])
   })
 })

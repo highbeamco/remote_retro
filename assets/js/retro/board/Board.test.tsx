@@ -386,6 +386,26 @@ describe("Board multi-select", () => {
     expect(pushes("idea:move")).toEqual([{ id: 2, x: 510, y: 0 }])
   })
 
+  it("Group tucks the other selected card under the top-left one and clears the selection", async () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2), idea(3, 1000, 0, 3)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 3"))
+    fireEvent.click(screen.getByRole("button", { name: "Group" }))
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+    expect(pushes("ideas:move")).toEqual([])
+    expect(pushes("idea:move")).toEqual([{ id: 3, x: 0, y: cardHeight("idea 1") - 12 }])
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+  })
+
+  it("Group is disabled when the selection is already one group", () => {
+    setup({ ideas: [idea(1, 0, 0, 1), idea(2, 0, 100, 1)], groups: [group(1)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    expect(screen.getByRole("button", { name: "Group" })).toBeDisabled()
+  })
+
   it("shift-dragging the background selects the cards in the box; Esc clears", () => {
     setup({ ideas: [idea(1, 0, 0, 1), idea(2, 300, 0, 2), idea(3, 1000, 1000, 3)] })
     const board = screen.getByTestId("board")
