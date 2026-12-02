@@ -81,24 +81,67 @@ defmodule RemoteRetro.Ideas do
     end
   end
 
+  @doc "Like `authorize_drag/2`, for several ideas in one query (a multi-card drag)."
+  def authorize_drags(%Retro{} = retro, ids) when is_list(ids) do
+    with :ok <- Retros.ensure_ai_idle(retro),
+         :ok <- Retros.ensure_stage(retro, Groups.board_stages()),
+         :ok <- validate_batch(ids) do
+      found =
+        Repo.all(
+          from i in Idea,
+            where: i.retro_id == ^retro.id and i.id in ^ids,
+            select: i.category
+        )
+
+      cond do
+        length(found) != length(ids) -> {:error, :not_found}
+        Formats.action_item() in found -> {:error, :invalid}
+        true -> :ok
+      end
+    end
+  end
+
   @doc """
   Drops an idea at `{x, y}` and regroups the board. Returns the
   `Groups.sync/1` payload, which always includes the moved idea.
   """
-  def move_idea(%Retro{} = retro, id, x, y) do
-    with :ok <- authorize_drag(retro, id),
-         :ok <- validate_coordinates(x, y) do
+  def move_idea(%Retro{} = retro, id, x, y), do: move_ideas(retro, [{id, x, y}])
+
+  @doc """
+  Drops several ideas (`[{id, x, y}]`) and regroups the board once, so a
+  multi-card move never passes through in-between groupings.
+  """
+  def move_ideas(%Retro{} = retro, moves) when is_list(moves) do
+    ids = Enum.map(moves, &elem(&1, 0))
+
+    with :ok <- Enum.find_value(moves, :ok, fn {_, x, y} -> err(validate_coordinates(x, y)) end),
+         :ok <- authorize_drags(retro, ids) do
       Repo.transact(fn ->
-        {1, _} =
-          Repo.update_all(from(i in Idea, where: i.id == ^id),
-            set: [x: x * 1.0, y: y * 1.0, updated_at: DateTime.utc_now()]
-          )
+        now = DateTime.utc_now()
+
+        for {id, x, y} <- moves do
+          {1, _} =
+            Repo.update_all(from(i in Idea, where: i.id == ^id),
+              set: [x: x * 1.0, y: y * 1.0, updated_at: now]
+            )
+        end
 
         {:ok, synced} = Groups.sync(retro.id)
-        {:ok, include_moved(synced, id)}
+        {:ok, Enum.reduce(ids, synced, &include_moved(&2, &1))}
       end)
     end
   end
+
+  # At most this many cards per batch, each at most once.
+  @max_batch 200
+  defp validate_batch(ids) do
+    if ids != [] and length(ids) <= @max_batch and length(Enum.uniq(ids)) == length(ids),
+      do: :ok,
+      else: {:error, :invalid}
+  end
+
+  defp err(:ok), do: nil
+  defp err(error), do: error
 
   defp include_moved(%{ideas: ideas} = synced, id) do
     if Enum.any?(ideas, &(&1.id == id)) do

@@ -339,3 +339,80 @@ describe("Board labeling mode", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 group unlabeled")
   })
 })
+
+describe("Board multi-select", () => {
+  const drag = (el: HTMLElement, dx: number, dy: number) => {
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 0, clientY: 0, pointerType: "mouse" })
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: dx, clientY: dy, pointerType: "mouse" })
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: dx, clientY: dy, pointerType: "mouse" })
+  }
+  const shiftClick = (el: HTMLElement) =>
+    fireEvent.pointerDown(el, { pointerId: 2, button: 0, shiftKey: true, clientX: 0, clientY: 0, pointerType: "mouse" })
+
+  it("moves every selected card together in one ideas:move", async () => {
+    const { pushes, store } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2), idea(3, 1000, 0, 3)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 2"))
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+    expect(screen.getByText("2 selected")).toBeInTheDocument()
+
+    drag(card("idea 2"), 40, 30)
+    await act(async () => {
+      await vi.runAllTimersAsync()
+    })
+
+    expect(pushes("ideas:move")).toEqual([
+      {
+        moves: [
+          { id: 2, x: 540, y: 30 },
+          { id: 1, x: 40, y: 30 },
+        ],
+      },
+    ])
+    expect(pushes("idea:move")).toEqual([])
+    expect(pushes("ideas:drag")[0]).toEqual({ moves: [expect.objectContaining({ id: 2 }), expect.objectContaining({ id: 1 })] })
+    expect(store.getState().ideas.entities[3]).toMatchObject({ x: 1000, y: 0 })
+  })
+
+  it("shift-click toggles; dragging an unselected card clears the selection", () => {
+    const { pushes } = setup({ ideas: [idea(1, 0, 0, 1), idea(2, 500, 0, 2)] })
+    shiftClick(card("idea 1"))
+    shiftClick(card("idea 1"))
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+
+    shiftClick(card("idea 1"))
+    drag(card("idea 2"), 10, 0)
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+    expect(pushes("idea:move")).toEqual([{ id: 2, x: 510, y: 0 }])
+  })
+
+  it("shift-dragging the background selects the cards in the box; Esc clears", () => {
+    setup({ ideas: [idea(1, 0, 0, 1), idea(2, 300, 0, 2), idea(3, 1000, 1000, 3)] })
+    const board = screen.getByTestId("board")
+    fireEvent.pointerDown(board, { pointerId: 5, button: 0, shiftKey: true, clientX: -10, clientY: -10, pointerType: "mouse" })
+    fireEvent.pointerMove(board, { pointerId: 5, clientX: 350, clientY: 50, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 5, clientX: 350, clientY: 50, pointerType: "mouse" })
+
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+    expect(card("idea 2")).toHaveAttribute("data-selected", "true")
+    expect(card("idea 3")).not.toHaveAttribute("data-selected")
+
+    fireEvent.keyDown(board, { key: "Escape" })
+    expect(screen.queryByText(/selected$/)).not.toBeInTheDocument()
+  })
+
+  it("a plain click on the background clears the selection, but a pan does not", () => {
+    setup({ ideas: [idea(1, 0, 0, 1)] })
+    const board = screen.getByTestId("board")
+    shiftClick(card("idea 1"))
+
+    fireEvent.pointerDown(board, { pointerId: 6, button: 0, clientX: 600, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerMove(board, { pointerId: 6, clientX: 700, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 6, clientX: 700, clientY: 600, pointerType: "mouse" })
+    expect(card("idea 1")).toHaveAttribute("data-selected", "true")
+
+    fireEvent.pointerDown(board, { pointerId: 7, button: 0, clientX: 600, clientY: 600, pointerType: "mouse" })
+    fireEvent.pointerUp(board, { pointerId: 7, clientX: 600, clientY: 600, pointerType: "mouse" })
+    expect(card("idea 1")).not.toHaveAttribute("data-selected")
+  })
+})

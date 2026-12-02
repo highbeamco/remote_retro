@@ -105,6 +105,8 @@ export interface PushEvents {
   "idea:delete": { id: number }
   "idea:drag": { id: number; x: number; y: number }
   "idea:move": { id: number; x: number; y: number }
+  "ideas:drag": { moves: { id: number; x: number; y: number }[] }
+  "ideas:move": { moves: { id: number; x: number; y: number }[] }
   "group:update": { id: number; label: string }
   "vote:create": { group_id: number }
   "vote:delete": { id: number }

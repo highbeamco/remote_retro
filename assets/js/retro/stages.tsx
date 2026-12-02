@@ -92,6 +92,7 @@ export const STAGE_CONFIGS: Record<Stage, StageConfig> = {
       <Guidance
         items={[
           "Drag related ideas so they overlap; overlapping cards form a group. Leave unrelated ideas apart.",
+          "To move several at once, Shift-click them (or Shift-drag a box around them), then drag one.",
           "Give each group a short label.",
           "Some related ideas may already be grouped for you. Rearrange or relabel anything that doesn't fit.",
         ]}
