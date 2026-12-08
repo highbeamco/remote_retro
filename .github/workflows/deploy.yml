@@ -21,7 +21,7 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     env:
       MIX_ENV: test
     services:
@@ -68,7 +68,7 @@ jobs:
     needs: test
     # PRs only run the tests. GCP also only trusts refs/heads/master (deploy/setup-github.sh).
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     environment:
       name: production
       url: ${{ vars.APP_URL }}
